@@ -1,0 +1,25 @@
+# Compiled binaries & build artifacts
+*.dylib
+*.so
+*.o
+
+# Large model weights & generated .bshard directories (never push to GitHub)
+models/
+shards/
+*.safetensors
+*.bin
+*.npy
+*.tar.gz
+*.gguf
+
+# Python caches & virtualenvs
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# OS & temporary files
+.DS_Store
+*.log
+queue_out*.jsonl
