@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+message: "Bu yazılımı veya benchmark verilerini çalışmanızda kullanırsanız lütfen aşağıdaki şekilde atıf yapın."
+title: "BilgeShard: 8 GB Apple Silicon CPU Üzerinde Asimetrik Katman Akışı ve Türkçe Sıcak-Nöron Kümeleme ile Bilge-9B Çıkarım Motoru"
+type: software
+authors:
+  - family-names: "Duran"
+    given-names: "Umut"
+version: "0.3.1"
+date-released: "2026-12-19"
+license: MIT
+repository-code: "https://github.com/u123-dotcom/bilge-shard"
+url: "https://github.com/u123-dotcom/bilge-shard"
+keywords:
+  - turkish-llm
+  - bilge-9b
+  - llm-inference
+  - apple-silicon
+  - arm64-neon
+  - quantization
+  - layer-streaming
+  - swiglu-sparsity
+abstract: >-
+  BilgeShard, TÜBİTAK BİLGEM Bilge-9B-base (Qwen3ForCausalLM, 9B, ham BF16 ~17 GB,
+  minimum 24 GB VRAM) modelini GPU kullanmadan 8 GB RAM'li fansız Apple M2 MacBook Air
+  üzerinde ~1.0 GB aktif RAM tavanıyla çalıştırmak için C++17 (ARM64 NEON) ve Python
+  ile yazılmış deneysel bir çıkarım motorudur. Asimetrik Hot-Attention / Cold-MLP
+  bölmesi, Q4_0 / asimetrik Q2_A karma sıkıştırma, eğitimsiz SwiGLU permütasyon
+  tabanlı Türkçe sıcak-nöron kümeleme ve eşzamanlı mikro-batching içerir.

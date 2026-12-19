@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<title>BilgeShard — Teknik Rapor</title>
+<style>
+  @page {
+    size: A4;
+    margin: 13mm 14mm 13mm 14mm;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Times New Roman", Georgia, "Liberation Serif", serif;
+    font-size: 9.0pt;
+    line-height: 1.35;
+    color: #111111;
+    background: #ffffff;
+  }
+  header {
+    text-align: center;
+    margin-bottom: 10pt;
+    padding-bottom: 7pt;
+    border-bottom: 0.75pt solid #222;
+  }
+  h1 {
+    font-size: 14.5pt;
+    font-weight: 700;
+    line-height: 1.2;
+    margin: 0 0 5pt;
+  }
+  .author {
+    font-size: 10.5pt;
+    font-weight: 600;
+    margin-bottom: 2pt;
+  }
+  .affil {
+    font-size: 9pt;
+    color: #444;
+  }
+  .columns {
+    column-count: 2;
+    column-gap: 16pt;
+    text-align: justify;
+    hyphens: auto;
+  }
+  .abstract {
+    font-size: 9pt;
+    line-height: 1.38;
+    margin-bottom: 10pt;
+    padding: 7pt 9pt;
+    background: #f7f7f5;
+    border-left: 2pt solid #222;
+  }
+  .abstract b { font-style: italic; }
+  h2 {
+    font-size: 10.5pt;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    margin: 11pt 0 4pt;
+    border-bottom: 0.4pt solid #bbb;
+    padding-bottom: 2pt;
+    break-after: avoid;
+  }
+  h3 {
+    font-size: 9.8pt;
+    font-style: italic;
+    margin: 8pt 0 3pt;
+    break-after: avoid;
+  }
+  p { margin: 0 0 6pt; }
+  ul, ol { margin: 3pt 0 6pt; padding-left: 14pt; }
+  li { margin-bottom: 3pt; }
+  code {
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 8.3pt;
+    background: #f2f2ef;
+    padding: 0.5pt 2.5pt;
+    border-radius: 2pt;
+  }
+  .eq {
+    text-align: center;
+    font-style: italic;
+    margin: 6pt 0;
+    font-size: 9.5pt;
+  }
+  .span-all {
+    column-span: all;
+    margin: 6pt 0;
+    break-inside: avoid;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 7.8pt;
+    margin: 2pt 0 4pt;
+    font-family: -apple-system, Helvetica, Arial, sans-serif;
+  }
+  th, td {
+    padding: 2.5pt 4pt;
+    text-align: center;
+    border-bottom: 0.4pt solid #ccc;
+  }
+  th {
+    border-top: 1pt solid #111;
+    border-bottom: 0.8pt solid #111;
+    font-weight: 600;
+    background: #f8f8f6;
+  }
+  td:first-child, th:first-child { text-align: left; font-family: "SF Mono", Menlo, monospace; font-size: 7.9pt; }
+  tr.sep td { border-top: 0.7pt solid #888; }
+  tr:last-child td { border-bottom: 1pt solid #111; }
+  caption {
+    caption-side: top;
+    font-family: "Times New Roman", Georgia, serif;
+    font-size: 8.8pt;
+    font-weight: 700;
+    margin-bottom: 4pt;
+    text-align: left;
+  }
+  figure {
+    margin: 6pt 0 4pt;
+    text-align: center;
+  }
+  figure img {
+    width: 92%;
+    border: 0.5pt solid #d8d6cf;
+    border-radius: 3pt;
+  }
+  figcaption {
+    font-size: 8.5pt;
+    color: #333;
+    margin-top: 4pt;
+    text-align: left;
+  }
+  .refs {
+    font-size: 8.5pt;
+    line-height: 1.35;
+  }
+  .refs p { margin-bottom: 3pt; padding-left: 14pt; text-indent: -14pt; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>BilgeShard: 8 GB Apple Silicon CPU Üzerinde Asimetrik Katman Akışı ve Türkçe Sıcak-Nöron Kümeleme ile Bilge-9B Çıkarımı</h1>
+    <div class="author">Umut Duran</div>
+    <div class="affil">TÜBİTAK ARBİS Araştırmacı No: TBTK-0078-1437 &nbsp;·&nbsp; Teknik Rapor (v0.3.1, Aralık 2026) &nbsp;·&nbsp; github.com/u123-dotcom/bilge-shard</div>
+  </header>
+
+  <div class="columns">
+    <div class="abstract">
+      <b>Özet —</b> TÜBİTAK BİLGEM tarafından açık ağırlıklı olarak yayımlanan <code>Bilge-9B-base</code> modeli (BF16 ≈ 17 GB) standart kullanımda en az 24 GB VRAM gerektirmektedir. Bu teknik raporda, GPU kullanmadan 8 GB birleşik bellekli ve fansız bir Apple M2 MacBook Air üzerinde modeli ~1.0 GB aktif RAM tavanıyla çalıştıran, PyTorch ve <code>llama.cpp</code> bağımlılığı bulunmayan C++17 (ARM64 NEON) + Python tabanlı <code>bilge-shard</code> çıkarım mimarisi sunulmaktadır. Mimari; (i) Hot-Attention / Cold-MLP asimetrik bellek bölmesi ve <code>F_NOCACHE</code> çift-tamponlu NVMe akışı, (ii) Apple M2 <code>vdotq_s32</code> çekirdekleri üzerinde <code>Q4_0</code> ve karma asimetrik <code>Q2_A</code> (3.0 bpw) sıkıştırma, (iii) eğitimsiz SwiGLU permütasyon simetrisine dayalı Türkçe sıcak-nöron kümeleme ile seyrek <code>down_proj</code> disk atlama ve (iv) eşzamanlı mikro-batching bileşenlerini birleştirir. Görülmemiş Türkçe test verisi üzerinde yapılan ölçümlerde, sıcak-nöron kümeleme (<code>tile=256</code>, <code>keep=0.50</code>) rastgele <code>pread</code> çağrılarını 2032'den 218'e (9.3×), IO gecikmesini %43, KL-Divergence sapmasını ise 1.027'den 0.426'ya (2.4×) düşürmüştür. 8'li mikro-batch ile tek NVMe geçişinde 3.70 tok/s verime ~1.0 GB sabit aktif RAM ile ulaşılmıştır.
+    </div>
+
+    <h2>I. Giriş</h2>
+    <p>TÜBİTAK BİLGEM tarafından Aralık 2026'da yayımlanan <code>Bilge-9B-base</code> (<code>Qwen3ForCausalLM</code>, ~9.03B parametre, 36 katman, <code>hidden=4096</code>, <code>intermediate=14336</code>, 32Q/8KV GQA, 144.000 Türkçe sözlük), kurum içi ve veri gizliliği gerektiren Türkçe doğal dil işleme uygulamaları için yerel bir temel model sunmaktadır. Ancak modelin 4-bit sıkıştırılmış hali dahi (~5.5 GB) 8 GB RAM'li dizüstü bilgisayarlarda işletim sistemini sanal bellek (swap) baskısına sokarak sistemi kilitlemektedir.</p>
+    <p>Bu çalışmada iki soru deneysel olarak araştırılmıştır: (1) 9B parametreli <code>Bilge-9B-base</code>, 8 GB fansız bir Apple M2 üzerinde yalnızca CPU ve NVMe SSD kullanılarak ~1 GB RAM tavanıyla kararlı biçimde çalıştırılabilir mi? (2) SwiGLU MLP katmanlarındaki doğal aktivasyon seyrekliği, yeniden eğitim (fine-tuning) yapılmadan NVMe okuma maliyetini ve rastgele erişim sayısını düşürmek için kullanılabilir mi?</p>
+
+    <h2>II. Mimari ve Yöntem</h2>
+    <h3>A. Asimetrik Hot-Attention / Cold-MLP Bölmesi</h3>
+    <p><code>Bilge-9B-base</code> ağırlıklarının %70.2'si 36 katmandaki SwiGLU MLP bloklarında (<code>gate_proj</code>, <code>up_proj</code>, <code>down_proj</code>), yalnızca %16.7'si dikkat (Attention) katmanlarındadır. <code>bilge-shard</code> bu asimetriyi dört katmanda yönetir:</p>
+    <ul>
+      <li><b>Hot-Attention (RAM'de sabit, 811.2 MB):</b> 36 katmanın tüm <code>Q4_0</code> Q/K/V/O matrisleri ile FP32 RMSNorm ve Qwen3 QK-Norm vektörleri.</li>
+      <li><b>INT8 GQA KV Cache (RAM'de sabit, 148.5 MB):</b> 4:1 GQA yapısı sayesinde 4×512 (veya 1×2048) bağlam için kompakt ölçekli <code>int8</code> önbellek.</li>
+      <li><b>Sıfır-RAM Embedding:</b> 144.000×4096 FP16 tablosu RAM'e alınmaz; token başına <code>pread()</code> ile yalnızca 8 KB okunur.</li>
+      <li><b>Çift-Tamponlu Cold-MLP (~167 MB tampon):</b> Katman <i>l</i> hesaplanırken ayrı bir IO iş parçacığı katman <i>l</i>+1'in <code>gate+up</code> ağırlıklarını macOS <code>F_NOCACHE</code> ile (dosya önbelleğini şişirmeden) önceden okur.</li>
+    </ul>
+
+    <h3>B. ARM64 NEON Kuantizasyon Çekirdekleri</h3>
+    <p>Grup boyutu <i>G</i>=32 seçilerek iki format uygulanmıştır: simetrik <code>Q4_0</code> (18 bayt / 32 ağırlık, 4.5 bpw) ve asimetrik <code>Q2_A</code> (2B FP16 ölçek + 2B FP16 minimum + 8B 2-bit veri = 12 bayt / 32 ağırlık, 3.0 bpw). İleri geçişte aktivasyonlar anlık <code>Q8</code> bloklarına dönüştürülür ve Apple M2'nin <code>vdotq_s32</code> (SDOT) yönergesiyle iç çarpım hesaplanır:</p>
+    <div class="eq">∑<sub>j=0..31</sub> (min + s<sub>w</sub>·q<sub>j</sub>)·x<sub>j</sub> ≈ min·∑x<sub>j</sub> + s<sub>w</sub>·s<sub>x</sub>·∑q<sub>j</sub>·x̂<sub>j</sub></div>
+    <p>Saf NumPy referansına karşı <code>Q4_0</code> ve <code>Q2_A</code> C++ çekirdekleri &gt;0.9993 kosinüs benzerliği ve birebir Top-1 eşleşmesi vermiştir. Karma profilde (<code>mixed_q4_q2</code>) ilk 2 ve son 2 hassas katman <code>Q4_0</code>, orta 32 katman <code>Q2_A</code> olarak kodlanır. İş parçacıkları macOS <code>QOS_CLASS_UTILITY/BACKGROUND</code> önceliğiyle fansız kasada serin çalışır.</p>
+
+    <h3>C. Eğitimsiz Türkçe Sıcak-Nöron Kümeleme</h3>
+    <p>SwiGLU bloğu MLP(<i>x</i>) = <i>W</i><sub>down</sub>(SiLU(<i>W</i><sub>gate</sub><i>x</i>) ⊙ <i>W</i><sub>up</sub><i>x</i>), nöron ekseninde herhangi bir π permütasyonu altında tam simetriktir. <i>W</i><sub>gate</sub> ve <i>W</i><sub>up</sub> satırları ile <i>W</i><sub>down</sub> sütunları aynı π sırasıyla dizildiğinde yoğun (<code>keep=1.0</code>) sonuç matematiksel olarak özdeştir.</p>
+    <p>6 Türkçe cümleden oluşan kısa bir kalibrasyonda (24.6 sn), en aktif %50 nöronun toplam SwiGLU enerjisinin <b>%68.8'ini</b>, en aktif %35 nöronun ise <b>%55.5'ini</b> taşıdığı ölçülmüştür. Nöronlar azalan enerji sırasıyla dizilip <code>down_proj</code> sütunları 256 nöronluk 56 bitişik bloğa (tile) bölünmüştür. Çıkarımda yalnızca en aktif <code>keep_ratio</code> oranındaki bloklar paralel birleştirilmiş <code>pread()</code> çağrılarıyla okunur.</p>
+
+    <div class="span-all">
+      <table>
+        <caption>Tablo I. Mimari ve SwiGLU Seyreklik Karşılaştırması (M2 Air 8 GB, CPU, balanced mod, görülmemiş Türkçe test cümlesi)</caption>
+        <thead>
+          <tr>
+            <th>Konfigürasyon</th><th>Keep</th><th>tok/s</th><th>IO / CPU (ms)</th><th>down pread</th><th>Okuma (MB)</th><th>Pearson r</th><th>KL ↓</th><th>Top-5</th><th>RSS (MB)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>q4_t64_unpacked (ref)</td><td>1.00</td><td>0.70</td><td>899 / 286</td><td>36</td><td>3,718</td><td>1.0000</td><td>0.0000</td><td>5/5</td><td>1,045</td></tr>
+          <tr><td>q4_t64_unpacked</td><td>0.70</td><td>0.62</td><td>1,007 / 240</td><td>1,741</td><td>3,379</td><td>0.9877</td><td>0.4939</td><td>3/5</td><td>990</td></tr>
+          <tr><td>q4_t64_unpacked</td><td>0.50</td><td>0.67</td><td>965 / 224</td><td>2,032</td><td>3,151</td><td>0.9410</td><td>1.0271</td><td>3/5</td><td>982</td></tr>
+          <tr><td>q4_t64_unpacked</td><td>0.35</td><td>0.64</td><td>903 / 197</td><td>1,883</td><td>2,984</td><td>0.7672</td><td>6.6029</td><td>0/5</td><td>977</td></tr>
+          <tr class="sep"><td>q4_t256_packed</td><td>1.00</td><td>0.66</td><td>844 / 373</td><td>36</td><td>3,718</td><td>0.9983</td><td>0.0228</td><td>4/5</td><td>903</td></tr>
+          <tr><td>q4_t256_packed</td><td>0.70</td><td>0.69</td><td>686 / 207</td><td>217</td><td>3,394</td><td>0.9932</td><td>0.1323</td><td>3/5</td><td>990</td></tr>
+          <tr><td>q4_t256_packed</td><td>0.50</td><td>0.73</td><td>547 / 174</td><td>218</td><td>3,151</td><td>0.9843</td><td>0.4262</td><td>3/5</td><td>983</td></tr>
+          <tr><td>q4_t256_packed</td><td>0.35</td><td>0.81</td><td>452 / 394</td><td>188</td><td>2,989</td><td>0.9659</td><td>1.0730</td><td>1/5</td><td>615</td></tr>
+          <tr class="sep"><td>mixed_t256_packed</td><td>1.00</td><td>0.66</td><td>659 / 197</td><td>36</td><td>2,710</td><td>0.9857</td><td>0.2141</td><td>5/5</td><td>998</td></tr>
+          <tr><td>mixed_t256_packed</td><td>0.70</td><td>0.70</td><td>595 / 440</td><td>232</td><td>2,482</td><td>0.9808</td><td>0.4044</td><td>4/5</td><td>~990</td></tr>
+          <tr><td>mixed_t256_packed</td><td>0.50</td><td>0.98</td><td>486 / 172</td><td>217</td><td>2,311</td><td>0.9691</td><td>0.7556</td><td>4/5</td><td>983</td></tr>
+        </tbody>
+      </table>
+
+      <figure>
+        <img src="../docs/benchmarks.png" alt="BilgeShard benchmark grafiği" />
+        <figcaption><b>Şekil 1.</b> Türkçe sıcak-nöron kümelemenin KL-Divergence (sol üst), NVMe <code>pread</code> ve IO gecikmesi (sağ üst) ile 1→4→8 mikro-batch verimi (alt) üzerindeki ölçümleri.</figcaption>
+      </figure>
+    </div>
+
+    <h2>III. Bulgular ve Mikro-Batch Ölçeklenmesi</h2>
+    <p><code>Bilge-9B-base</code> ham logit ortalamasında ≈+227 sabit kayma (DC offset) bulunduğu için dağılım sadakati merkezlenmiş Pearson korelasyonu (<i>r</i>), KL-Divergence ve Top-5 token örtüşmesi ile değerlendirilmiştir.</p>
+    <p>Tablo I ve Şekil 1'de görüldüğü üzere, sırasız <code>tile=64</code> yapısında <code>keep=0.50</code> ile katmanlar boyunca 2,032 rastgele <code>pread</code> oluşmakta ve NVMe gecikmesi 965 ms'ye çıkmaktadır. <code>tile=256</code> + sıcak-nöron kümeleme bu sayıyı <b>218'e (9.3×)</b> indirmiş, IO süresini <b>547 ms'ye (-%43)</b> çekmiş ve <code>keep=0.35</code> düzeyinde KL sapmasını <b>6.603'ten 1.073'e (6.15×)</b> iyileştirmiştir.</p>
+    <p>Aynı NVMe katman okuması birden fazla bağımsız Türkçe görev için paylaşıldığında (mikro-batch), <code>mixed_t256_packed</code> (<code>keep=0.70</code>, 4.55 GB disk) ile toplam verim <i>B</i>=1'de 0.84 tok/s, <i>B</i>=4'te 2.69 tok/s ve <i>B</i>=8'de <b>3.70 tok/s</b> (4.4×) düzeyine çıkmış; aktif RAM tüm durumlarda ~1.0 GB tavanında sabit kalmıştır.</p>
+
+    <h2>IV. Sınırlar ve Sonuç</h2>
+    <p><code>bilge-shard</code> yüksek hızlı anlık sohbet (20+ tok/s) için değil; kısıtlı bellekli donanımlarda veriyi dışarı çıkarmadan serin arka plan ve toplu iş çıkarımı yapmak için tasarlanmıştır. Ham 17 GB checkpoint PyTorch olmadan 35.8 saniyede (&lt;500 MB RAM) dönüştürülebilmektedir. Tüm kaynak kodlar, doğrulama testleri ve ölçüm verileri MIT lisansı altında açık erişime sunulmuştur.</p>
+
+    <h2>Kaynakça</h2>
+    <div class="refs">
+      <p>[1] TÜBİTAK BİLGEM, "BİLGE Açık Türkçe Büyük Dil Modeli Ailesi," https://www.bilge.gov.tr/acik-modellerimiz/, 2026.</p>
+      <p>[2] BILGEM-AI, "Bilge-9B-base Model Kartı," Hugging Face, https://huggingface.co/BILGEM-AI/Bilge-9B-base, 2026.</p>
+      <p>[3] U. Duran, "BilgeShard v0.3.1 Kaynak Kodu ve Ölçüm Verileri," GitHub, https://github.com/u123-dotcom/bilge-shard, 2026.</p>
+    </div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,102 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[turkish]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+
+\title{BilgeShard: 8 GB Apple Silicon CPU Üzerinde Asimetrik Katman Akışı ve Türkçe Sıcak-Nöron Kümeleme ile Bilge-9B Çıkarımı}
+
+\author{
+  \IEEEauthorblockN{Umut Duran}
+  \IEEEauthorblockA{TÜBİTAK ARBİS Araştırmacı No: TBTK-0078-1437\\
+  Kod ve Veri Deposu: \url{https://github.com/u123-dotcom/bilge-shard}}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Büyük dil modellerinin yerel çalıştırılması, bellek kapasitesi kısıtlı tüketici donanımlarında ciddi bir darboğaz oluşturmaktadır. TÜBİTAK BİLGEM tarafından açık ağırlıklı olarak yayımlanan \texttt{Bilge-9B-base} modeli (BF16 $\approx$ 17 GB) standart kullanımda en az 24 GB VRAM gerektirmektedir. Bu teknik raporda, GPU kullanmadan 8 GB birleşik bellekli ve fansız bir Apple M2 MacBook Air üzerinde modeli $\sim$1.0 GB aktif RAM tavanıyla çalıştıran, PyTorch ve \texttt{llama.cpp} bağımlılığı bulunmayan C++17 (ARM64 NEON) + Python tabanlı \texttt{bilge-shard} çıkarım mimarisi sunulmaktadır. Mimari; (i) Hot-Attention / Cold-MLP asimetrik bellek bölmesi ve \texttt{F\_NOCACHE} çift-tamponlu NVMe akışı, (ii) Apple M2 \texttt{vdotq\_s32} (SDOT) çekirdekleri üzerinde \texttt{Q4\_0} ve karma asimetrik \texttt{Q2\_A} (3.0 bpw) sıkıştırma, (iii) eğitimsiz SwiGLU permütasyon simetrisine dayalı Türkçe sıcak-nöron kümeleme (\textit{Hot-Neuron Packing}) ile seyrek \texttt{down\_proj} disk atlama ve (iv) eşzamanlı mikro-batching bileşenlerini birleştirir. Görülmemiş Türkçe test verisi üzerinde yapılan ölçümlerde, sıcak-nöron kümeleme (\texttt{tile=256}, \texttt{keep=0.50}) rastgele \texttt{pread} çağrılarını 2032'den 218'e (9.3$\times$), IO gecikmesini \%43, KL-Divergence değerini ise 1.027'den 0.426'ya (2.4$\times$) düşürmüştür. 8'li mikro-batch ile tek NVMe geçişinde 3.70 tok/s verime $\sim$1.0 GB sabit RAM ile ulaşılmıştır.
+\end{abstract}
+
+\section{Giriş}
+TÜBİTAK BİLGEM tarafından Aralık 2026'da açık ağırlıklı olarak yayımlanan \texttt{Bilge-9B-base} (\texttt{Qwen3ForCausalLM}, $\approx$9.03B parametre, 36 katman, \texttt{hidden\_size=4096}, \texttt{intermediate\_size=14336}, 32Q/8KV GQA, 144.000 Türkçe sözlük) yerel ve veri gizliliği gerektiren Türkçe doğal dil işleme uygulamaları için önemli bir temel model sunmaktadır. Buna karşın modelin 4-bit kuantize edilmiş hali dahi ($\approx$5.5 GB) 8 GB RAM'li bir macOS sisteminde sanal bellek (swap) baskısı yaratarak sistemi kilitlemektedir.
+
+Bu çalışmada iki temel soru deneysel olarak incelenmiştir:
+\begin{enumerate}
+  \item 9 milyar parametreli \texttt{Bilge-9B-base} modeli, 8 GB fansız bir dizüstünde yalnızca CPU ve NVMe SSD kullanılarak $\approx$1 GB RAM tavanıyla kararlı biçimde çalıştırılabilir mi?
+  \item SwiGLU MLP bloklarındaki doğal aktivasyon seyrekliği, hiçbir yeniden eğitim (fine-tuning) yapılmadan diskten okunacak veri miktarını ve rastgele IO maliyetini azaltmak için kullanılabilir mi?
+\end{enumerate}
+
+\section{Mimari ve Yöntem}
+
+\subsection{Asimetrik Hot-Attention / Cold-MLP Bölmesi}
+\texttt{Bilge-9B-base} parametrelerinin \%70.2'si 36 katmandaki SwiGLU MLP ağırlıklarında (\texttt{gate\_proj}, \texttt{up\_proj}, \texttt{down\_proj}), yalnızca \%16.7'si dikkat (Attention) projeksiyonlarındadır. \texttt{bilge-shard} bu asimetriyi şu yerleşimle değerlendirir:
+\begin{itemize}
+  \item \textbf{Hot-Attention (RAM'de sabit, 811.2 MB):} Tüm 36 katmanın \texttt{Q4\_0} Q/K/V/O projeksiyonları ile FP32 RMSNorm ve Qwen3 QK-Norm vektörleri.
+  \item \textbf{INT8 GQA KV Cache (RAM'de sabit, 148.5 MB):} 4:1 GQA yapısı sayesinde 4$\times$512 (veya 1$\times$2048) bağlam için ölçekli \texttt{int8} anahtar/değer önbelleği.
+  \item \textbf{Sıfır-RAM Embedding:} 144.000$\times$4096 FP16 tablosu RAM'e alınmaz; token başına \texttt{pread()} ile 8 KB okunur.
+  \item \textbf{Çift-Tamponlu Cold-MLP Akışı ($\sim$167 MB tampon):} Katman $l$ hesaplanırken ayrı bir IO iş parçacığı katman $l+1$'in \texttt{gate+up} ağırlıklarını macOS \texttt{F\_NOCACHE} bayrağıyla (sistem dosya önbelleğini şişirmeden) önceden okur.
+\end{itemize}
+
+\subsection{ARM64 NEON Kuantizasyon Çekirdekleri}
+Grup boyutu $G=32$ seçilerek iki blok formatı geliştirilmiştir: simetrik \texttt{Q4\_0} (32 ağırlık = 18 bayt, 4.5 bpw) ve asimetrik \texttt{Q2\_A} (2B FP16 ölçek + 2B FP16 minimum + 8B 2-bit veri = 12 bayt, 3.0 bpw). İleri geçişte aktivasyonlar anlık \texttt{Q8} bloklarına çevrilir ve Apple M2'nin \texttt{vdotq\_s32} (SDOT) yönergesiyle iç çarpım hesaplanır:
+\begin{equation}
+  \sum_{j=0}^{31} (\text{min} + s_w q_j) x_j \approx \text{min}\sum_{j=0}^{31} x_j + s_w s_x \sum_{j=0}^{31} q_j \hat{x}_j.
+\end{equation}
+Saf NumPy referansına karşı yapılan doğrulamalarda \texttt{Q4\_0} ve \texttt{Q2\_A} C++ çekirdekleri $>0.9993$ kosinüs benzerliği ve birebir Top-1 eşleşmesi sağlamıştır. Karma profilde (\texttt{mixed\_q4\_q2}) ilk 2 ve son 2 hassas katman \texttt{Q4\_0}, orta 32 katman \texttt{Q2\_A} olarak kodlanır.
+
+\subsection{Eğitimsiz Türkçe Sıcak-Nöron Kümeleme}
+SwiGLU bloğu $\text{MLP}(x) = W_{\text{down}}(\text{SiLU}(W_{\text{gate}}x) \odot W_{\text{up}}x)$ herhangi bir $\pi$ permütasyonu altında tam simetriktir: $W_{\text{gate}}$ ve $W_{\text{up}}$ satırları ile $W_{\text{down}}$ sütunları aynı $\pi$ sırasıyla yeniden düzenlendiğinde yoğun (\texttt{keep=1.0}) çıktı matematiksel olarak değişmez.
+
+6 Türkçe cümleden oluşan kısa bir kalibrasyon geçişinde (24.6 sn) her katmandaki nöronların ortalama $|\text{SiLU}(g)\odot u|$ enerjisi ölçülmüş ve en aktif \%50 nöronun toplam SwiGLU enerjisinin \textbf{\%68.8'ini}, en aktif \%35 nöronun ise \textbf{\%55.5'ini} taşıdığı gözlenmiştir. Nöronlar azalan enerji sırasıyla dizilip \texttt{down\_proj} sütunları $T=256$ boyutlu bitişik bloklara (katman başı 56 tile) bölünmüştür. Çıkarım sırasında yalnızca en yüksek enerjili \texttt{keep\_ratio} oranındaki tile'lar birleştirilmiş paralel \texttt{pread()} çağrılarıyla diskten okunur.
+
+\section{Deneysel Ölçümler}
+Tüm ölçümler 8 GB RAM'li fansız Apple M2 MacBook Air (4P+4E CPU) üzerinde, kalibrasyon setinde yer almayan Türkçe test cümlesi üzerinde alınmıştır. \texttt{Bilge-9B-base} ham logit ortalamasında $\approx +227$ sabit kayma (DC offset) bulunduğundan dağıtım doğruluğu merkezlenmiş Pearson korelasyonu ($r$), $\text{KL}(P_{\text{Q4}} \| P_{\text{test}})$ ve Top-5 örtüşmesi ile ölçülmüştür.
+
+\begin{table}[t]
+\centering
+\caption{Mimari ve SwiGLU Seyreklik Karşılaştırması (\texttt{balanced} mod)}
+\label{tab:ablation}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lccccccc}
+\toprule
+Konfigürasyon & Keep & tok/s & IO/CPU (ms) & pread & Okuma (MB) & $r$ & KL $\downarrow$ \\
+\midrule
+\texttt{q4\_t64\_unpacked} & 1.00 & 0.70 & 899 / 286 & 36 & 3718 & 1.000 & 0.000 \\
+\texttt{q4\_t64\_unpacked} & 0.50 & 0.67 & 965 / 224 & 2032 & 3151 & 0.941 & 1.027 \\
+\texttt{q4\_t64\_unpacked} & 0.35 & 0.64 & 903 / 197 & 1883 & 2984 & 0.767 & 6.603 \\
+\midrule
+\texttt{q4\_t256\_packed} & 0.70 & 0.69 & 686 / 207 & 217 & 3394 & 0.993 & 0.132 \\
+\texttt{q4\_t256\_packed} & 0.50 & 0.73 & 547 / 174 & 218 & 3151 & 0.984 & 0.426 \\
+\texttt{q4\_t256\_packed} & 0.35 & 0.81 & 452 / 394 & 188 & 2989 & 0.966 & 1.073 \\
+\midrule
+\texttt{mixed\_t256\_packed} & 1.00 & 0.66 & 659 / 197 & 36 & 2710 & 0.986 & 0.214 \\
+\texttt{mixed\_t256\_packed} & 0.70 & 0.70 & 595 / 440 & 232 & 2482 & 0.981 & 0.404 \\
+\texttt{mixed\_t256\_packed} & 0.50 & 0.98 & 486 / 172 & 217 & 2311 & 0.969 & 0.756 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{../docs/benchmarks.png}
+  \caption{Sıcak-nöron kümelemenin KL-Divergence, NVMe \texttt{pread} sayısı ve mikro-batch verimi üzerindeki etkisi.}
+  \label{fig:bench}
+\end{figure}
+
+Tablo~\ref{tab:ablation}'da görüldüğü üzere, sırasız \texttt{tile=64} yapısında \texttt{keep=0.50} ile 2032 küçük rastgele \texttt{pread} oluşmakta ve IO süresi artmaktadır. \texttt{tile=256} + sıcak-nöron kümeleme \texttt{pread} çağrılarını 9.3$\times$ (2032$\rightarrow$218) düşürmüş, IO süresini \%43 kısaltmış ve \texttt{keep=0.35}'te KL sapmasını 6.603'ten 1.073'e (6.15$\times$) indirmiştir. Mikro-batch ölçeklenmesinde \texttt{mixed\_t256\_packed} (\texttt{keep=0.70}) $B=1$'de 0.84 tok/s, $B=4$'te 2.69 tok/s ve $B=8$'de \textbf{3.70 tok/s} (4.4$\times$) verime ulaşmış; tüm deneylerde aktif RAM $\sim$1.0 GB bandında kalmıştır.
+
+\section{Sınırlar ve Sonuç}
+Önerilen mimari yüksek hızlı etkileşimli sohbet için değil; düşük RAM'li donanımlarda veri gizliliğini koruyarak serin arka plan ve toplu iş (batch) çıkarımı gerçekleştirmek için tasarlanmıştır. Ham 17 GB \texttt{Bilge-9B-base} checkpoint'i PyTorch olmadan 35.8 saniyede (<500 MB RAM) dönüştürülebilmektedir. Tüm kaynak kodlar, doğrulama testleri ve ölçüm verileri MIT lisansı altında açık erişime sunulmuştur.
+
+\begin{thebibliography}{3}
+\bibitem{bilge} TÜBİTAK BİLGEM, ``BİLGE Açık Türkçe Büyük Dil Modeli Ailesi,'' \url{https://www.bilge.gov.tr/acik-modellerimiz/}, 2026.
+\bibitem{hf_bilge} BILGEM-AI, ``Bilge-9B-base Model Kartı,'' Hugging Face, \url{https://huggingface.co/BILGEM-AI/Bilge-9B-base}, 2026.
+\bibitem{bilgeshard} U. Duran, ``BilgeShard v0.3.1 Kaynak Kodu ve Benchmark Verileri,'' GitHub, \url{https://github.com/u123-dotcom/bilge-shard}, 2026.
+\end{thebibliography}
+
+\end{document}

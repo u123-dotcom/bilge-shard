@@ -107,7 +107,9 @@ python3 benchmarks/run_scientific_bench.py
 
 ## Diğer Dosyalar
 
+- [paper/BilgeShard_Technical_Report_TR.pdf](paper/BilgeShard_Technical_Report_TR.pdf) — 2 sayfalık akademik teknik rapor (LaTeX kaynağı: `paper/bilge_shard_tr.tex`)
 - [REPORTS/BENCHMARK_REPORT.md](REPORTS/BENCHMARK_REPORT.md) — Ölçüm sonuçları ve gözlemler
+- [CITATION.cff](CITATION.cff) — Akademik atıf / Zenodo DOI metaverisi
 - [CHANGELOG.md](CHANGELOG.md) — Sürüm geçmişi
 - [PROJECT_STATE.md](PROJECT_STATE.md) — Teknik notlar ve dosya yapısı
 
